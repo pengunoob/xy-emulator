@@ -77,10 +77,12 @@ card('files','In-game save',`
   <p>Save from the game menu first. Use this file to continue on another device.</p>
   <div class="button-row">
     <button class="btn" id="main-export" disabled>Download .sav</button>
-    <button class="btn" id="backup-export" hidden>Download pre-import copy</button>
+    <button class="btn" id="snapshot-export" disabled>Download current snapshot</button>
+    <button class="btn" id="backup-export" hidden>Download backup</button>
   </div><small id="sync-note">Waiting for game data…</small>
   <input type="file" id="save-file" hidden>
-  <button class="btn" id="browse-save" disabled>Import or drop a save here<small>main or .sav restarts the game · .cst goes to the selected slot</small></button>`);
+  <button class="btn" id="browse-save" disabled>Import or drop a save here<small>main or .sav restarts the game · .cst goes to the selected slot</small></button>
+  <small id="file-feedback" role="status"></small>`);
 card('states','Snapshots',`
   <p>Resume at the exact frame. Use trusted .cst files from this build.</p>
   <div class="button-row"><select id="slot" aria-label="Snapshot slot" class="renderer-select">${slotOptions}</select>
@@ -176,7 +178,7 @@ async function play(id,selection) {
     }
     get('session').textContent = 'Pokémon '+id;
     saves=await attachSaves(id,cartridge);
-    for(const name of ['quick-save','browse-save','main-export','store-slot']) get(name).disabled=false;
+    for(const name of ['quick-save','browse-save','main-export','snapshot-export','store-slot']) get(name).disabled=false;
   } catch (e) {
     ui.setStatus(e.message,'error');
     notify(e.message,true);

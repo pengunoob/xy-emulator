@@ -1,3 +1,16 @@
+// X/Y create a full-size main with the correct edition at the language screen.
+// The save block table is populated only after a real in-game save.
+function completedSave(main) {
+  return main?.byteLength===0x65600 &&
+    new DataView(main.buffer,main.byteOffset,main.byteLength).getUint32(main.byteLength-0x1f0,true)===0x42454546;
+}
+function validateMain(main,id) {
+  if(main.length!==0x65600 || main[0x14004] !== (id==='X'?24:25)) {
+    throw Error(`Choose a 415,232-byte Pokémon ${id} main save. Check the game edition and unpack any archive first.`);
+  }
+  if(!completedSave(main)) throw Error('This file has no completed in-game save. Return to the original session and save from the game menu, or import a .cst snapshot. Your current save is unchanged.');
+}
+
 // The game writes a raw main file to MEMFS. Only switch the active IndexedDB
 // copy and its backup together. A stale tab must never undo a newer import.
 async function openCartridge(id, fs) {
@@ -19,7 +32,7 @@ async function openCartridge(id, fs) {
     });
   }
   let previous = await read(id), replacing = false, pending, stamp;
-  if (previous) {
+  if (completedSave(previous?.main)) {
     fs.mkdirTree(dir);
     fs.writeFile(dir+'.metadata', previous.metadata);
     fs.writeFile(dir+'/main', previous.main);
@@ -37,8 +50,10 @@ async function openCartridge(id, fs) {
           tx.abort();
           return;
         }
-        if (previous) store.put(previous,id+'-backup');
-        if (imported && previous) store.put(previous,id+'-before-import');
+        if (completedSave(previous?.main)) {
+          store.put(previous,id+'-backup');
+          if (imported) store.put(previous,id+'-before-import');
+        }
         store.put(record,id);
       };
       tx.oncomplete = () => {
@@ -65,6 +80,10 @@ async function openCartridge(id, fs) {
     if (time === stamp) return;
     let record;
     try { record = snapshot(); } catch { return; }
+    if (!completedSave(record.main)) {
+      get('sync-note').textContent='No in-game save yet. Use the game’s Save menu or download a snapshot.';
+      return;
+    }
     if (same(previous?.main,record.main)) { stamp = time; return; }
     pending = commit(record,false).then(()=>{ stamp=time; }).finally(()=>{pending=null;});
     pending.catch(error=>{ get('sync-note').textContent = error.message; });
@@ -73,10 +92,20 @@ async function openCartridge(id, fs) {
   const interval = setInterval(sync,1500);
   window.addEventListener('pagehide',sync);
   async function replace(main) {
-    if (main.length !== 0x65600 || main[0x14004] !== (id==='X'?24:25)) {
-      throw Error(`Choose a 415,232-byte Pokémon ${id} main save. Check the game edition and unpack any archive first.`);
+    validateMain(main,id);
+    // The file picker becomes available before the 3DS has mounted its archive.
+    // Keep running until the title creates its metadata on a first boot.
+    const until=Date.now()+20000;
+    for (;;) {
+      try { snapshot(); break; }
+      catch (e) {
+        if (!ui.isRunning() || Date.now()>=until) throw e;
+        get('file-feedback').textContent='Waiting for the game to open its save data…';
+        await new Promise(resolve=>setTimeout(resolve,250));
+      }
     }
-    if (!confirm(`Replace the in-game save for Pokémon ${id} and restart? Your current in-game file will be backed up. Unsaved play will be lost.`)) return;
+    get('file-feedback').textContent='';
+    if (!confirm(`Import Pokémon ${id} and restart? Any existing completed save will be backed up. Unsaved play will be lost.`)) return;
     const running = ui.isRunning();
     ui.stopRunning();
     try {
@@ -86,6 +115,8 @@ async function openCartridge(id, fs) {
       replacing = true;
       await commit({...record,main},true);
       clearInterval(interval);
+      get('file-feedback').textContent='Save imported. Restarting the game…';
+      if(window.XYFiles) await window.XYFiles.beforeRestart(id);
       location.reload();
     } catch (error) {
       replacing = false;
@@ -93,7 +124,13 @@ async function openCartridge(id, fs) {
       throw error;
     }
   }
-  return {replace,snapshot,sync,backup:()=>read(id+'-before-import')};
+  async function backup() {
+    for(const key of [id+'-before-import',id+'-backup']) {
+      const record=await read(key);
+      if(completedSave(record?.main)) return record;
+    }
+  }
+  return {replace,snapshot,sync,backup};
 }
 
 // Check the complete frame boundary before handing a local CST to the native
@@ -139,10 +176,13 @@ async function attachSaves(id,cartridge) {
     last = Date.now();
   };
   async function exclusive(fn) {
-    if (busy) return;
+    if (busy) return notify('Wait for the current save operation to finish.',true);
     busy = true;
     try { await fn(); }
-    catch (error) { notify(error.message,true); }
+    catch (error) {
+      notify(error.message,true);
+      get('file-feedback').textContent=error.message;
+    }
     finally { busy = false; }
   }
   const formatTime = time => new Date(time).toLocaleString(undefined,{month:'short',day:'numeric',hour:'numeric',minute:'2-digit'});
@@ -226,6 +266,7 @@ async function attachSaves(id,cartridge) {
   }
   async function importFile(file) {
     if (!file) return;
+    get('file-feedback').textContent='';
     if (!file.size || file.size>128*1024*1024) throw Error('Choose a main save or .cst file up to 128 MB.');
     const bytes = new Uint8Array(await file.arrayBuffer());
     if (/\.cst$/i.test(file.name) || bytes.slice(0,4).join() === '67,83,84,27') {
@@ -263,7 +304,17 @@ async function attachSaves(id,cartridge) {
   });
   get('main-export').onclick = () => exclusive(async()=>{
     const {main}=cartridge.snapshot();
+    if (!completedSave(main)) throw Error('The game has not written a save yet. Use the in-game Save menu, or choose Download current snapshot to keep this exact position.');
+    validateMain(main,id);
     download(new Blob([main]),prefix+'.sav');
+    get('file-feedback').textContent='';
+  });
+  get('snapshot-export').onclick = () => exclusive(async()=>{
+    ready();
+    const {bytes}=await ui.captureState();
+    checkState(bytes,programId);
+    download(new Blob([bytes]),prefix+'-current.cst');
+    get('file-feedback').textContent='Snapshot downloaded. Import it into a slot, then choose Load.';
   });
   const backup = await cartridge.backup();
   if (backup) {

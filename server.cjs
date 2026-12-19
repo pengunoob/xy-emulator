@@ -54,7 +54,7 @@ const server = http.createServer((req,res) => {
   res.setHeader('Content-Security-Policy',"default-src 'self' blob: data:; script-src 'self' 'unsafe-inline' 'unsafe-eval' blob:; style-src 'self' 'unsafe-inline'; connect-src 'self' blob:; frame-ancestors 'none'; object-src 'none'");
   res.setHeader('Cache-Control','no-store');
   if (url === '/health') return res.end('local-xy-3ds');
-  if (url === '/version') return res.end('local-xy-3ds-qol-1');
+  if (url === '/version') return res.end('local-xy-3ds-qol-2');
   if (assets.has(url)) {
     res.setHeader('Content-Type',(mime[path.extname(url)] || 'text/html') + (url.endsWith('.wasm')?'':'; charset=utf-8'));
     return res.end(assets.get(url));

@@ -4,6 +4,22 @@ const root = new URL(self.registration.scope);
 const prefix = 'xy-emulator:'+root.pathname+':';
 const version = prefix + BUILD_ID;
 const urls = new Set(ASSETS.map(file=>new URL(file,root).href));
+// Preserve the already chosen File across one import-triggered reload. A File
+// is a structured-cloned reference, never a 2 GiB copy in Cache Storage.
+const restarts=new Map();
+self.addEventListener('message',event=>{
+  const {action,token,file}=event.data||{};
+  const port=event.ports[0];
+  if(!port || !event.source?.url.startsWith(root.href) || typeof token!=='string') return;
+  if(action==='hold' && file instanceof File) {
+    restarts.set(token,file);
+    setTimeout(()=>restarts.delete(token),60000);
+    port.postMessage(true);
+  } else if(action==='resume') {
+    port.postMessage(restarts.get(token)||null);
+    restarts.delete(token);
+  }
+});
 self.addEventListener('install',event=>event.waitUntil((async()=>{
   const cache=await caches.open(version);
   const local=ASSETS.filter(name=>!ENGINES[name]);

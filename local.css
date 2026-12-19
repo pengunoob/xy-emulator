@@ -101,6 +101,7 @@ kbd {display:inline-block;color:#fff;background:#303743;padding:1px 6px;border:1
 #browse-save {background:#131a21;border:dashed 1px #566577;padding:14px;color:var(--mint);margin:14px 0 0}
 #browse-save:hover,#browse-save.over {border-color:var(--mint);background:#17302e}
 #browse-save small {margin-top:5px;font-weight:400}
+#file-feedback:not(:empty) {margin-top:12px;color:#ffdaae}
 #slots {margin:4px 0 10px;max-height:325px;overflow:auto}
 .slot-row {padding:10px 0;border-top:1px solid var(--line);gap:5px}
 .slot-row>div {margin-right:auto}

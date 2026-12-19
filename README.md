@@ -10,7 +10,7 @@ Open the link in a desktop browser with WebGL2 and service workers enabled. Chro
 2. Where available, **Remember file access** lets the browser keep a local read handle. You may need to grant access again. **Forget files** removes those links without deleting games or saves.
 3. Keep the file on your device. The player reads it locally in blocks and never sends it to the site.
 
-**Moving from localhost?** Open the matching game on the old site first. Export a save from **Saves**, then import it on the hosted site. The browser keeps separate data for the two addresses. Keyboard settings also stay in their original browser storage. You may need to select the same game file again when restarting after an import.
+**Moving from localhost?** Open the matching game on the old site first. Export a save from **Saves**, then import it on the hosted site. The browser keeps separate data for the two addresses. Keyboard settings also stay in their original browser storage. The hosted player hands the open game file across one import restart. If the browser releases it, reopen the same .3ds file. The import is already stored.
 
 ## Local launcher
 
@@ -25,14 +25,16 @@ Use the same browser, profile and address for local progress. Clearing site data
 | File | Export | Restore |
 | --- | --- | --- |
 | In-game save | Use the game menu to save, wait for sync, then choose **Saves → Download .sav**. | Open the matching edition, choose **Import** and select the raw .sav or main file. Confirm the restart. |
-| Emulator snapshot | Pick one of ten slots and save, then choose **Download** on that row under **Saves**. | Open the same game, select a slot, import a trusted .cst from this emulator build, then choose **Load**. |
+| Emulator snapshot | Choose **Saves → Download current snapshot**, or download a previously saved slot. | Open the same game, select a slot, import a trusted .cst from this emulator build, then choose **Load**. |
+
+**Seeing the language screen?** Earlier versions allowed a .sav download before the game had saved any progress. These files have the expected size but lack the [completed X/Y save footer](https://github.com/kwsch/PKHeX/blob/master/PKHeX.Core/Saves/Util/SaveUtil.cs). The player now rejects them. Check the original tab, saved slots, automatic snapshots and backup download. To transfer live progress without using the game's Save menu, download a current snapshot instead.
 
 You can also drop a file onto the running game. In-game files contain 415,232 bytes of raw X or Y data. If another emulator expects a file named **main**, rename the downloaded .sav to **main** without an extension. A cartridge dump, ZIP file or save from a different game will not work. Extra data such as battle videos is outside the in-game backup. File checks catch some errors and mismatches but cannot guarantee a valid playthrough.
 
 - **Quick saves** and **Saves** share the same slot selector per game. Wait for confirmation before leaving.
 - **Auto** is separate. Choose a 1, 5, 10 or 15 minute interval in Play to enable periodic snapshots. Saving can briefly interrupt play.
 - **Previous** holds the most recent overwritten manual snapshot. **Before load** keeps the position you left when loading another snapshot. Each recovery slot keeps one copy per game.
-- After importing an in-game save, **Download pre-import copy** lets you recover the prior main file. Import that copy to restore it. Loading an earlier snapshot does not undo a raw save import.
+- **Download backup** offers the previous completed in-game file when available, preferring the copy from before the last import. Import that copy to restore it. Loading an earlier snapshot does not undo a raw save import.
 
 ## Controls and playback
 
@@ -50,7 +52,7 @@ Play offers 1× through 4× speed targets and optional pause when hidden. Actual
 
 ## Browser checks
 
-With Playwright available to Node and Chrome installed, run **node tests/quality.cjs** from this folder for the local launcher. For the static site, run **node build-pages.cjs** then **node tests/pages.cjs**. These tests require both local game files and use temporary Chrome profiles on ports 18765 and 18766. Generated downloads and screenshots stay under **.test**.
+With Playwright available to Node and Chrome installed, run **node tests/quality.cjs** from this folder for the local launcher. For the static site, run **node build-pages.cjs** then **node tests/pages.cjs**. These tests require both local game files and use temporary Chrome profiles on ports 18765 and 18766. A completed X save at `.test/progress.sav` enables the raw save round-trip checks. Generated downloads and screenshots stay under **.test**.
 
 ## References
 

@@ -9,6 +9,26 @@ window.XYFiles = (() => {
   picker.hidden=true;
   const hasHandles=typeof window.showOpenFilePicker==='function';
   let remember,forget,note;
+  let playingFile;
+  const transferKey='xy.import-restart';
+  function transfer(message) {
+    const worker=navigator.serviceWorker?.controller;
+    if(!worker) return Promise.resolve(null);
+    return new Promise(resolve=>{
+      const {port1,port2}=new MessageChannel();
+      const done=value=>{clearTimeout(timer);port1.close();resolve(value);};
+      const timer=setTimeout(()=>done(null),2500);
+      port1.onmessage=e=>done(e.data);
+      try {worker.postMessage(message,[port2]);} catch {done(null);}
+    });
+  }
+  async function beforeRestart(id) {
+    try {
+      const token=crypto.randomUUID();
+      sessionStorage.setItem(transferKey,JSON.stringify({id,token}));
+      if(playingFile) await transfer({action:'hold',token,file:playingFile});
+    } catch { /* The import is already saved. Re-selecting the game still works. */ }
+  }
   function prepare(library) {
     document.body.classList.add('static-site');
     for(const button of library.querySelectorAll('[data-game]')) {
@@ -117,6 +137,7 @@ window.XYFiles = (() => {
           b.querySelector('canvas').hidden=false;
           b.querySelector('i').hidden=true;
         }
+        playingFile=file;
         await play(id,file);
       } finally {
         opening=false;
@@ -175,9 +196,24 @@ window.XYFiles = (() => {
     });
     update();
     if(Object.hasOwn(titles,requested)) {
+      const pending=JSON.parse(sessionStorage.getItem(transferKey)||'null');
+      sessionStorage.removeItem(transferKey);
+      if(pending?.id===requested) {
+        try {
+          const file=await transfer({action:'resume',token:pending.token});
+          if(file) await open(file,requested);
+          else if(handles.has(requested)) await remembered(requested,false);
+          if(active()) {
+            notify('Imported save installed. Continue from the game title screen.');
+            return;
+          }
+        } catch(e) {warn(e);}
+        note.textContent='Save imported. Reopen the Pokémon '+requested+' .3ds game file to continue. You do not need to import the save again.';
+        return;
+      }
       note.textContent='Select Pokémon '+requested+' to reopen it. Your browser saves are kept separately.';
       if(handles.has(requested)) remembered(requested,false).catch(warn);
     }
   }
-  return {prepare,start};
+  return {prepare,start,beforeRestart};
 })();
